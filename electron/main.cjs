@@ -7,12 +7,24 @@ const { URL } = require("url");
 
 const AWS_BACKEND_URL = (process.env.VOCODE_BACKEND_URL || "https://api.vocodeai.com").replace(/\/+$/, "");
 const DIST_DIR = path.join(__dirname, "..", "dist");
-const ICON_PATH = path.join(
-  __dirname,
-  "..",
-  "public",
-  process.platform === "win32" ? "icon.ico" : "icon.png"
-);
+const ICO_PATH = path.join(__dirname, "..", "public", "icon.ico");
+const PNG_ICON_PATH = path.join(__dirname, "..", "public", "icon.png");
+
+function getWindowIcon() {
+  if (process.platform === "win32") {
+    if (!__dirname.includes("app.asar") && fs.existsSync(ICO_PATH)) {
+      return ICO_PATH;
+    }
+    if (fs.existsSync(PNG_ICON_PATH)) {
+      return nativeImage.createFromPath(PNG_ICON_PATH);
+    }
+    if (fs.existsSync(ICO_PATH)) {
+      return nativeImage.createFromPath(ICO_PATH);
+    }
+    return undefined;
+  }
+  return fs.existsSync(PNG_ICON_PATH) ? nativeImage.createFromPath(PNG_ICON_PATH) : undefined;
+}
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -254,7 +266,7 @@ async function createMainWindow() {
     startUrl = `http://127.0.0.1:${port}`;
   }
 
-  const appIcon = fs.existsSync(ICON_PATH) ? nativeImage.createFromPath(ICON_PATH) : undefined;
+  const appIcon = getWindowIcon();
 
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -275,6 +287,10 @@ async function createMainWindow() {
     },
   });
 
+  if (appIcon && process.platform === "win32") {
+    mainWindow.setIcon(appIcon);
+  }
+
   createApplicationMenu(mainWindow);
 
   mainWindow.once("ready-to-show", () => {
@@ -289,6 +305,7 @@ async function createMainWindow() {
         overrideBrowserWindowOptions: {
           width: 600,
           height: 760,
+          icon: appIcon,
           backgroundColor: "#020B08",
           autoHideMenuBar: true,
           parent: mainWindow,
@@ -306,6 +323,7 @@ async function createMainWindow() {
         overrideBrowserWindowOptions: {
           width: 1280,
           height: 820,
+          icon: appIcon,
           backgroundColor: "#020B08",
           autoHideMenuBar: true,
         },
@@ -328,6 +346,10 @@ async function createMainWindow() {
   });
 
   await mainWindow.loadURL(startUrl);
+}
+
+if (process.platform === "win32") {
+  app.setAppUserModelId("com.vocodeai.desktop");
 }
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock();

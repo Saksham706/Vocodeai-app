@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, shell, session, dialog } = require("electron");
+const { app, BrowserWindow, Menu, shell, session, dialog, nativeImage } = require("electron");
 const http = require("http");
 const https = require("https");
 const fs = require("fs");
@@ -7,7 +7,12 @@ const { URL } = require("url");
 
 const AWS_BACKEND_URL = (process.env.VOCODE_BACKEND_URL || "https://api.vocodeai.com").replace(/\/+$/, "");
 const DIST_DIR = path.join(__dirname, "..", "dist");
-const ICON_PATH = path.join(__dirname, "..", "public", "icon.png");
+const ICON_PATH = path.join(
+  __dirname,
+  "..",
+  "public",
+  process.platform === "win32" ? "icon.ico" : "icon.png"
+);
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -249,13 +254,15 @@ async function createMainWindow() {
     startUrl = `http://127.0.0.1:${port}`;
   }
 
+  const appIcon = fs.existsSync(ICON_PATH) ? nativeImage.createFromPath(ICON_PATH) : undefined;
+
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 900,
     minWidth: 1024,
     minHeight: 680,
     title: "VocodeAI — AI Cloud IDE",
-    icon: fs.existsSync(ICON_PATH) ? ICON_PATH : undefined,
+    icon: appIcon,
     backgroundColor: "#020B08",
     autoHideMenuBar: true,
     show: false,
@@ -333,6 +340,8 @@ if (!gotSingleInstanceLock) {
       mainWindow.focus();
     }
   });
+
+  app.setAppUserModelId("com.vocodeai.desktop");
 
   app.whenReady().then(async () => {
     // Allow microphone (Voca AI voice input) and clipboard permissions

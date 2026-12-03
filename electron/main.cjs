@@ -341,8 +341,6 @@ if (!gotSingleInstanceLock) {
     }
   });
 
-  app.setAppUserModelId("com.vocodeai.desktop");
-
   app.whenReady().then(async () => {
     // Allow microphone (Voca AI voice input) and clipboard permissions
     session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {

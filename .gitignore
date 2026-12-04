@@ -5,3 +5,6 @@ release-out/
 .history/
 *.log
 config.bat
+.env
+.env.*
+!.env.example

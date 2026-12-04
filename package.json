@@ -13,7 +13,9 @@
     "build:start": "vite build && node electron/start-runner.cjs",
     "lint": "eslint .",
     "pack": "vite build && electron-builder --dir",
-    "dist": "vite build && electron-builder"
+    "predist": "node electron/pre-dist.cjs",
+    "dist": "vite build && electron-builder",
+    "postdist": "node electron/post-dist.cjs"
   },
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",

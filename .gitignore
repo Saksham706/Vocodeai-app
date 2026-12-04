@@ -4,3 +4,4 @@ release/
 release-out/
 .history/
 *.log
+config.bat

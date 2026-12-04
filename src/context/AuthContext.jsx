@@ -123,8 +123,14 @@ export function AuthProvider({ children }) {
 
       // Refresh 60s before JWT expiry (at ~14m for a 15m token)
       const delayMs = Math.max(5_000, expMs - Date.now() - 60_000);
-      timerId = setTimeout(() => {
-        refreshAccessToken();
+      timerId = setTimeout(async () => {
+        const nextToken = await refreshAccessToken();
+        if (!nextToken && localStorage.getItem("accessToken")) {
+          // Transient error: retry in 30s without logging out
+          timerId = setTimeout(() => {
+            refreshAccessToken();
+          }, 30_000);
+        }
       }, delayMs);
     };
 
@@ -202,7 +208,8 @@ export function AuthProvider({ children }) {
   /* ================= LOGOUT ================= */
   const logout = useCallback(async () => {
     try {
-      await api.post("/auth/logout");
+      const storedRefresh = localStorage.getItem("refreshToken");
+      await api.post("/auth/logout", storedRefresh ? { refreshToken: storedRefresh } : {});
     } catch (err) {
       console.warn("Logout error:", err);
     } finally {

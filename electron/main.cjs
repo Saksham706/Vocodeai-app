@@ -11,19 +11,40 @@ const ICO_PATH = path.join(__dirname, "..", "public", "icon.ico");
 const PNG_ICON_PATH = path.join(__dirname, "..", "public", "icon.png");
 
 function getWindowIcon() {
-  if (process.platform === "win32") {
-    if (!__dirname.includes("app.asar") && fs.existsSync(ICO_PATH)) {
-      return ICO_PATH;
+  if (process.platform === "win32" && fs.existsSync(ICO_PATH)) {
+    try {
+      const buf = fs.readFileSync(ICO_PATH);
+      if (buf.length >= 6 && buf.readUInt16LE(0) === 0 && buf.readUInt16LE(2) === 1) {
+        const count = buf.readUInt16LE(4);
+        let bestOffset = 0;
+        let bestSize = 0;
+        let bestWidth = 0;
+        for (let i = 0; i < count; i++) {
+          const entry = 6 + i * 16;
+          if (entry + 16 > buf.length) break;
+          const w = buf[entry] || 256;
+          const size = buf.readUInt32LE(entry + 8);
+          const offset = buf.readUInt32LE(entry + 12);
+          if (w >= bestWidth && offset + size <= buf.length) {
+            bestWidth = w;
+            bestSize = size;
+            bestOffset = offset;
+          }
+        }
+        if (bestSize > 0) {
+          const img = nativeImage.createFromBuffer(buf.subarray(bestOffset, bestOffset + bestSize));
+          if (!img.isEmpty()) return img;
+        }
+      }
+    } catch {
+      // Fallback to PNG below
     }
-    if (fs.existsSync(PNG_ICON_PATH)) {
-      return nativeImage.createFromPath(PNG_ICON_PATH);
-    }
-    if (fs.existsSync(ICO_PATH)) {
-      return nativeImage.createFromPath(ICO_PATH);
-    }
-    return undefined;
   }
-  return fs.existsSync(PNG_ICON_PATH) ? nativeImage.createFromPath(PNG_ICON_PATH) : undefined;
+  if (fs.existsSync(PNG_ICON_PATH)) {
+    const img = nativeImage.createFromPath(PNG_ICON_PATH);
+    if (!img.isEmpty()) return img;
+  }
+  return fs.existsSync(ICO_PATH) ? nativeImage.createFromPath(ICO_PATH) : undefined;
 }
 
 const MIME_TYPES = {
@@ -101,9 +122,32 @@ function proxyRequestToBackend(req, res) {
   req.pipe(proxyReq);
 }
 
-function startLocalServer() {
+const LOCAL_SERVER_PORTS = [47831, 47832, 47833, 47834, 47835, 0];
+
+function listenOnPreferredPort(server, ports = LOCAL_SERVER_PORTS, index = 0) {
   return new Promise((resolve, reject) => {
-    const server = http.createServer((req, res) => {
+    const port = ports[index] ?? 0;
+    const onError = (err) => {
+      server.removeListener("listening", onListening);
+      if (err.code === "EADDRINUSE" && index + 1 < ports.length) {
+        listenOnPreferredPort(server, ports, index + 1).then(resolve, reject);
+        return;
+      }
+      reject(err);
+    };
+    const onListening = () => {
+      server.removeListener("error", onError);
+      const address = server.address();
+      resolve({ server, port: address.port });
+    };
+    server.once("error", onError);
+    server.once("listening", onListening);
+    server.listen(port, "127.0.0.1");
+  });
+}
+
+function startLocalServer() {
+  const server = http.createServer((req, res) => {
       const reqPath = (req.url || "/").split("?")[0];
 
       // Proxy API, Live Preview, and Proxy endpoints to AWS backend
@@ -150,12 +194,7 @@ function startLocalServer() {
       });
     });
 
-    server.on("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      resolve({ server, port: address.port });
-    });
-  });
+  return listenOnPreferredPort(server);
 }
 
 function isAllowedNavigation(targetUrl) {
@@ -196,7 +235,7 @@ function isOAuthUrl(targetUrl) {
 function createApplicationMenu(win) {
   const template = [
     {
-      label: "VocodeAI",
+      label: "Vocodeai",
       submenu: [
         { role: "about" },
         { type: "separator" },
@@ -273,7 +312,7 @@ async function createMainWindow() {
     height: 900,
     minWidth: 1024,
     minHeight: 680,
-    title: "VocodeAI — AI Cloud IDE",
+    title: "Vocodeai — AI Cloud IDE",
     icon: appIcon,
     backgroundColor: "#020B08",
     autoHideMenuBar: true,
@@ -379,7 +418,12 @@ if (!gotSingleInstanceLock) {
     });
   });
 
+  app.on("before-quit", () => {
+    session.defaultSession.cookies.flushStore().catch(() => {});
+  });
+
   app.on("window-all-closed", () => {
+    session.defaultSession.cookies.flushStore().catch(() => {});
     if (localServer) {
       localServer.close();
       localServer = null;

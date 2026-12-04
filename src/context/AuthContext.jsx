@@ -72,19 +72,30 @@ export function AuthProvider({ children }) {
           setAccessToken(newToken);
           try {
             const savedUser = JSON.parse(localStorage.getItem("user") || "null");
-            if (savedUser) setUser(savedUser);
+            if (savedUser) {
+              setUser(savedUser);
+            } else {
+              const { data } = await api.get("/auth/profile", {
+                headers: { Authorization: `Bearer ${newToken}` },
+              });
+              if (isMounted && data?.user) {
+                setUser(data.user);
+                localStorage.setItem("user", JSON.stringify(data.user));
+              }
+            }
           } catch {}
           setLoading(false);
           return;
         }
-      } catch {
-        // Both verification and refresh failed: credentials are invalid/expired
-        if (isMounted) {
+      } catch (err) {
+        const status = err?.response?.status;
+        if (isMounted && (status === 401 || status === 403)) {
           setAccessToken(null);
           setUser(null);
           localStorage.removeItem("accessToken");
           localStorage.removeItem("refreshToken");
           localStorage.removeItem("user");
+          localStorage.removeItem("vocode_has_session");
         }
       } finally {
         if (isMounted) {
@@ -167,13 +178,16 @@ export function AuthProvider({ children }) {
   }, []);
 
   /* ================= LOGIN ================= */
-  const login = useCallback((token, userData) => {
+  const login = useCallback((token, userData, refreshToken) => {
     setAccessToken(token);
     setUser(userData);
     setLoading(false);
     if (token) {
       localStorage.setItem("accessToken", token);
       localStorage.setItem("vocode_has_session", "1");
+    }
+    if (refreshToken) {
+      localStorage.setItem("refreshToken", refreshToken);
     }
     if (userData) {
       localStorage.setItem("user", JSON.stringify(userData));
